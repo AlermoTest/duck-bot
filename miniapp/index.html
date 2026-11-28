@@ -1,0 +1,1831 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>$DUCK — Official Telegram Mini App</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg-deep: #050814;
+      --bg-card: rgba(13, 20, 44, 0.78);
+      --bg-card-solid: #0d142c;
+      --border-glass: rgba(0, 229, 255, 0.18);
+      --border-gold: rgba(245, 183, 0, 0.35);
+      --gold: #f5b700;
+      --gold-light: #ffe066;
+      --cyan: #00e5ff;
+      --purple: #a855f7;
+      --green: #10b981;
+      --red: #ef4444;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --nav-height: 70px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      min-height: 100vh;
+      background-color: var(--bg-deep);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      overflow-x: hidden;
+      line-height: 1.45;
+    }
+
+    /* Decorative background layers MUST never capture clicks */
+    .bg-decor-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none !important;
+      z-index: 0;
+      overflow: hidden;
+    }
+
+    .cyber-grid {
+      position: absolute;
+      inset: -50%;
+      background-image:
+        linear-gradient(rgba(0, 229, 255, 0.06) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 229, 255, 0.06) 1px, transparent 1px);
+      background-size: 38px 38px;
+      transform: perspective(500px) rotateX(45deg);
+      animation: gridMove 18s linear infinite;
+      pointer-events: none !important;
+    }
+
+    @keyframes gridMove {
+      0% { transform: perspective(500px) rotateX(45deg) translateY(0); }
+      100% { transform: perspective(500px) rotateX(45deg) translateY(38px); }
+    }
+
+    .ambient-glow-1 {
+      position: absolute;
+      top: -120px;
+      left: -80px;
+      width: 340px;
+      height: 340px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(245, 183, 0, 0.18), transparent 70%);
+      filter: blur(30px);
+      pointer-events: none !important;
+    }
+
+    .ambient-glow-2 {
+      position: absolute;
+      bottom: 80px;
+      right: -100px;
+      width: 360px;
+      height: 360px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(168, 85, 247, 0.2), transparent 70%);
+      filter: blur(35px);
+      pointer-events: none !important;
+    }
+
+    /* Main Container */
+    .app-shell {
+      position: relative;
+      z-index: 10;
+      max-width: 520px;
+      margin: 0 auto;
+      padding: 14px 14px calc(var(--nav-height) + 28px + env(safe-area-inset-bottom, 0px));
+    }
+
+    /* Top Header */
+    .top-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      background: var(--bg-card);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border-glass);
+      border-radius: 18px;
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+    }
+
+    .brand-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-badge {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #f5b700, #ff8c00);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      color: #050814;
+      font-size: 18px;
+      box-shadow: 0 0 18px rgba(245, 183, 0, 0.45);
+    }
+
+    .brand-title {
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      background: linear-gradient(90deg, #fff, var(--gold-light));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .bot-menu-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 12px;
+      border-radius: 12px;
+      border: 1px solid rgba(0, 229, 255, 0.35);
+      background: linear-gradient(135deg, rgba(0, 229, 255, 0.16), rgba(168, 85, 247, 0.16));
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .bot-menu-btn:active {
+      transform: scale(0.96);
+    }
+
+    /* Glass Card */
+    .glass-card {
+      background: var(--bg-card);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border-glass);
+      border-radius: 22px;
+      padding: 16px;
+      margin-bottom: 14px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+
+    /* Hero Mascot Card */
+    .hero-card {
+      position: relative;
+      overflow: hidden;
+      border-color: var(--border-gold);
+      background: linear-gradient(160deg, rgba(18, 26, 58, 0.9), rgba(8, 12, 28, 0.92));
+      text-align: center;
+      padding: 18px 14px 16px;
+    }
+
+    .mascot-stage {
+      width: 156px;
+      height: 156px;
+      margin: 0 auto 10px;
+      perspective: 700px;
+      cursor: grab;
+    }
+
+    .mascot-coin {
+      width: 100%;
+      height: 100%;
+      transition: transform 0.18s ease-out;
+      filter: drop-shadow(0 12px 24px rgba(245, 183, 0, 0.35));
+    }
+
+    .hero-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(245, 183, 0, 0.14);
+      border: 1px solid rgba(245, 183, 0, 0.35);
+      color: var(--gold-light);
+      font-size: 11px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+
+    .hero-heading {
+      font-size: 22px;
+      font-weight: 900;
+      letter-spacing: 0.3px;
+      margin-bottom: 4px;
+    }
+
+    .hero-desc {
+      font-size: 13px;
+      color: var(--text-muted);
+      max-width: 360px;
+      margin: 0 auto;
+    }
+
+    /* Live Chart Card */
+    .chart-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .live-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      background: rgba(16, 185, 129, 0.15);
+      border: 1px solid rgba(16, 185, 129, 0.4);
+      color: #34d399;
+    }
+
+    .live-badge.waiting {
+      background: rgba(245, 158, 11, 0.15);
+      border-color: rgba(245, 158, 11, 0.4);
+      color: #fbbf24;
+    }
+
+    .pulse-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+      animation: pulseAnim 1.4s infinite;
+    }
+
+    @keyframes pulseAnim {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(1.35); }
+    }
+
+    .zirka-trade-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 7px 12px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--gold), #ff9900);
+      color: #050814;
+      font-size: 12px;
+      font-weight: 800;
+      text-decoration: none;
+      box-shadow: 0 4px 16px rgba(245, 183, 0, 0.35);
+    }
+
+    .price-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .price-main {
+      font-size: 28px;
+      font-weight: 900;
+      color: #fff;
+      letter-spacing: -0.5px;
+    }
+
+    .price-sub {
+      font-size: 13px;
+      color: var(--cyan);
+      font-weight: 700;
+    }
+
+    .change-pill {
+      padding: 4px 9px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .change-up {
+      background: rgba(16, 185, 129, 0.16);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+
+    .change-down {
+      background: rgba(239, 68, 68, 0.16);
+      color: #f87171;
+      border: 1px solid rgba(239, 68, 68, 0.3);
+    }
+
+    .chart-controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .seg-group {
+      display: inline-flex;
+      background: rgba(5, 8, 20, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 11px;
+      padding: 3px;
+      gap: 2px;
+    }
+
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 5px 9px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .seg-btn.active {
+      background: rgba(0, 229, 255, 0.18);
+      color: var(--cyan);
+    }
+
+    .canvas-wrap {
+      position: relative;
+      width: 100%;
+      height: 210px;
+      border-radius: 16px;
+      background: rgba(5, 8, 20, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      overflow: hidden;
+    }
+
+    #duckChart {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .chart-tooltip {
+      position: absolute;
+      top: 8px;
+      left: 10px;
+      padding: 5px 9px;
+      border-radius: 8px;
+      background: rgba(13, 20, 44, 0.92);
+      border: 1px solid rgba(0, 229, 255, 0.35);
+      font-size: 11px;
+      color: #fff;
+      pointer-events: none;
+      display: none;
+    }
+
+    .chart-meta {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .meta-box {
+      background: rgba(5, 8, 20, 0.5);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 12px;
+      padding: 8px 10px;
+      text-align: center;
+    }
+
+    .meta-label {
+      font-size: 10px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+    }
+
+    .meta-val {
+      font-size: 13px;
+      font-weight: 800;
+      margin-top: 2px;
+    }
+
+    /* Section Title */
+    .sec-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 6px 2px 10px;
+    }
+
+    .sec-title {
+      font-size: 16px;
+      font-weight: 800;
+    }
+
+    .link-btn {
+      background: none;
+      border: none;
+      color: var(--cyan);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* News Cards */
+    .filter-row {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 6px;
+      margin-bottom: 10px;
+    }
+
+    .filter-chip {
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(13, 20, 44, 0.7);
+      color: var(--text-muted);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .filter-chip.active {
+      background: rgba(0, 229, 255, 0.18);
+      border-color: var(--cyan);
+      color: #fff;
+    }
+
+    .news-card {
+      background: var(--bg-card);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 18px;
+      padding: 14px;
+      margin-bottom: 10px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+
+    .news-card.pinned {
+      border-color: rgba(245, 183, 0, 0.45);
+      background: linear-gradient(145deg, rgba(245, 183, 0, 0.08), rgba(13, 20, 44, 0.85));
+    }
+
+    .news-card:active {
+      transform: scale(0.99);
+    }
+
+    .news-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .news-tag {
+      font-size: 10px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 7px;
+      background: rgba(0, 229, 255, 0.15);
+      color: var(--cyan);
+      text-transform: uppercase;
+    }
+
+    .news-tag.pin {
+      background: rgba(245, 183, 0, 0.2);
+      color: var(--gold-light);
+    }
+
+    .news-date {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .news-title {
+      font-size: 15px;
+      font-weight: 800;
+      margin-bottom: 5px;
+      color: #fff;
+    }
+
+    .news-excerpt {
+      font-size: 13px;
+      color: var(--text-muted);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    /* Tab Pages */
+    .tab-view {
+      display: none;
+    }
+
+    .tab-view.active {
+      display: block;
+    }
+
+    /* Bottom Navigation - strictly clickable above all decor */
+    #bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 900;
+      pointer-events: auto;
+      background: rgba(8, 12, 28, 0.94);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-top: 1px solid rgba(0, 229, 255, 0.18);
+      padding: 8px 16px calc(8px + env(safe-area-inset-bottom, 0px));
+      display: flex;
+      justify-content: center;
+      gap: 14px;
+    }
+
+    .nav-item {
+      flex: 1;
+      max-width: 220px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      padding: 7px 12px;
+      border-radius: 14px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .nav-item.active {
+      background: rgba(0, 229, 255, 0.14);
+      border-color: rgba(0, 229, 255, 0.35);
+      color: var(--cyan);
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      background: rgba(3, 6, 16, 0.86);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 12px;
+    }
+
+    .modal-backdrop.hidden {
+      display: none !important;
+    }
+
+    .modal-sheet {
+      width: 100%;
+      max-width: 500px;
+      max-height: 88vh;
+      overflow-y: auto;
+      background: #0c132b;
+      border: 1px solid rgba(0, 229, 255, 0.28);
+      border-radius: 24px;
+      padding: 18px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .modal-title {
+      font-size: 17px;
+      font-weight: 800;
+    }
+
+    .close-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.06);
+      color: #fff;
+      font-size: 16px;
+      cursor: pointer;
+    }
+
+    /* Forms & Admin Controls */
+    .field-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .input-box, .textarea-box, .select-box {
+      width: 100%;
+      background: rgba(5, 8, 20, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 12px;
+      padding: 11px 12px;
+      color: #fff;
+      font-size: 14px;
+      margin-bottom: 12px;
+      outline: none;
+    }
+
+    .input-box:focus, .textarea-box:focus, .select-box:focus {
+      border-color: var(--cyan);
+    }
+
+    .pass-wrap {
+      position: relative;
+    }
+
+    .eye-btn {
+      position: absolute;
+      right: 10px;
+      top: 10px;
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 14px;
+    }
+
+    .primary-btn {
+      width: 100%;
+      padding: 12px 16px;
+      border-radius: 13px;
+      border: none;
+      background: linear-gradient(135deg, var(--cyan), #3b82f6);
+      color: #050814;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform 0.12s ease;
+    }
+
+    .primary-btn:active {
+      transform: scale(0.98);
+    }
+
+    .gold-btn {
+      background: linear-gradient(135deg, var(--gold), #ff9500);
+      color: #050814;
+    }
+
+    .danger-btn {
+      background: rgba(239, 68, 68, 0.18);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+
+    .admin-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+
+    .admin-tab-btn {
+      padding: 9px 6px;
+      border-radius: 11px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(5, 8, 20, 0.7);
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      text-align: center;
+    }
+
+    .admin-tab-btn.active {
+      background: rgba(0, 229, 255, 0.16);
+      border-color: var(--cyan);
+      color: #fff;
+    }
+
+    .bot-control-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .ctrl-tile {
+      background: rgba(5, 8, 20, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 14px;
+      padding: 12px 10px;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .ctrl-tile:hover {
+      border-color: var(--cyan);
+    }
+
+    .ctrl-tile span.emoji {
+      font-size: 18px;
+    }
+
+    .status-banner {
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      font-size: 12px;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .toast {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 2000;
+      background: rgba(13, 20, 44, 0.96);
+      border: 1px solid var(--cyan);
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="bg-decor-layer">
+    <div class="cyber-grid"></div>
+    <div class="ambient-glow-1"></div>
+    <div class="ambient-glow-2"></div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="top-header">
+      <div class="brand-left">
+        <div class="brand-badge">$D</div>
+        <div>
+          <div class="brand-title">$DUCK COIN</div>
+          <div class="brand-sub" id="user-greeting">Привет, Гість</div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="bot-menu-btn" id="open-bot-menu-btn">
+          <span>🤖</span>
+          <span>Меню бота</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- TAB 1: HOME -->
+    <main id="tab-home" class="tab-view active">
+      <!-- Mascot Hero -->
+      <section class="glass-card hero-card">
+        <div class="mascot-stage" id="mascot-stage">
+          <svg class="mascot-coin" id="mascot-coin" viewBox="0 0 220 220" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="coinRim" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#ffe066"/>
+                <stop offset="50%" stop-color="#f5b700"/>
+                <stop offset="100%" stop-color="#b45309"/>
+              </linearGradient>
+              <radialGradient id="coinCore" cx="50%" cy="40%" r="60%">
+                <stop offset="0%" stop-color="#1e293b"/>
+                <stop offset="100%" stop-color="#060b19"/>
+              </radialGradient>
+              <linearGradient id="visorGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#00e5ff"/>
+                <stop offset="50%" stop-color="#a855f7"/>
+                <stop offset="100%" stop-color="#00e5ff"/>
+              </linearGradient>
+            </defs>
+            <circle cx="110" cy="110" r="102" fill="url(#coinRim)"/>
+            <circle cx="110" cy="110" r="90" fill="url(#coinCore)" stroke="#ffe066" stroke-width="2" stroke-dasharray="6 4"/>
+            <text x="110" y="36" text-anchor="middle" fill="#ffe066" font-size="14" font-weight="900" letter-spacing="3">$DUCK</text>
+            <!-- Duck Head -->
+            <ellipse cx="110" cy="118" rx="44" ry="48" fill="#d97706"/>
+            <ellipse cx="110" cy="115" rx="38" ry="42" fill="#f59e0b"/>
+            <!-- Tuft -->
+            <path d="M98 72 Q110 48 122 72 Q112 64 98 72 Z" fill="#fbbf24"/>
+            <!-- Cyber Visor -->
+            <rect x="68" y="92" width="84" height="24" rx="10" fill="#090d16" stroke="url(#visorGrad)" stroke-width="3"/>
+            <rect x="74" y="97" width="72" height="14" rx="6" fill="url(#visorGrad)" opacity="0.85"/>
+            <!-- Beak -->
+            <path d="M84 124 Q110 116 136 124 Q142 138 110 142 Q78 138 84 124 Z" fill="#ff9900" stroke="#b45309" stroke-width="2"/>
+            <!-- Gold Chain -->
+            <path d="M74 162 Q110 186 146 162" fill="none" stroke="#ffe066" stroke-width="6" stroke-linecap="round"/>
+            <circle cx="110" cy="176" r="12" fill="url(#coinRim)" stroke="#050814" stroke-width="2"/>
+            <text x="110" y="180" text-anchor="middle" fill="#050814" font-size="12" font-weight="900">$</text>
+          </svg>
+        </div>
+        <div class="hero-pill">⚡ ОФИЦИАЛЬНЫЙ ПОРТАЛ $DUCK</div>
+        <h1 class="hero-heading">Кибер-токен нового поколения</h1>
+        <p class="hero-desc">Живой курс из Zirka в реальном времени, эксклюзивные новости и прямое управление через Telegram-бота.</p>
+      </section>
+
+      <!-- Real-time Zirka Chart Card -->
+      <section class="glass-card">
+        <div class="chart-header">
+          <div>
+            <div class="live-badge" id="zirka-status-badge">
+              <span class="pulse-dot"></span>
+              <span id="zirka-status-text">LIVE • ZIRKA</span>
+            </div>
+            <div style="font-size:11px; color:var(--text-muted); margin-top:4px;" id="last-sync-label">
+              Источник: @zirka_robot (ref_duck)
+            </div>
+          </div>
+          <a href="https://t.me/zirka_robot?startapp=ref_duck" target="_blank" rel="noopener" class="zirka-trade-btn">
+            Торговать в Zirka ↗
+          </a>
+        </div>
+
+        <div class="price-row">
+          <div>
+            <div class="price-main" id="price-stars-display">0.3420 ⭐</div>
+            <div class="price-sub" id="price-usd-display">≈ $0.00445 USD</div>
+          </div>
+          <div class="change-pill change-up" id="price-change-display">+12.40%</div>
+        </div>
+
+        <div class="chart-controls">
+          <div class="seg-group" id="chart-type-group">
+            <button type="button" class="seg-btn active" data-ctype="line">Линия</button>
+            <button type="button" class="seg-btn" data-ctype="candles">Свечи</button>
+          </div>
+          <div class="seg-group" id="tf-group">
+            <button type="button" class="seg-btn active" data-tf="LIVE">LIVE</button>
+            <button type="button" class="seg-btn" data-tf="1H">1Ч</button>
+            <button type="button" class="seg-btn" data-tf="24H">24Ч</button>
+            <button type="button" class="seg-btn" data-tf="7D">7Д</button>
+          </div>
+        </div>
+
+        <div class="canvas-wrap">
+          <canvas id="duckChart"></canvas>
+          <div class="chart-tooltip" id="chart-tooltip"></div>
+        </div>
+
+        <div class="chart-meta">
+          <div class="meta-box">
+            <div class="meta-label">Макс 24ч</div>
+            <div class="meta-val" id="meta-high">0.3610 ⭐</div>
+          </div>
+          <div class="meta-box">
+            <div class="meta-label">Мин 24ч</div>
+            <div class="meta-val" id="meta-low">0.2980 ⭐</div>
+          </div>
+          <div class="meta-box">
+            <div class="meta-label">Синхронизация</div>
+            <div class="meta-val" style="color:var(--cyan);" id="meta-sync-mode">Auto Bot</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Latest News Preview -->
+      <div class="sec-head">
+        <h2 class="sec-title">🔥 Последние новости</h2>
+        <button type="button" class="link-btn" data-switch-tab="news">Все новости →</button>
+      </div>
+      <div id="home-news-preview"></div>
+    </main>
+
+    <!-- TAB 2: NEWS -->
+    <main id="tab-news" class="tab-view">
+      <div class="sec-head">
+        <h2 class="sec-title">📰 Новости экосистемы $DUCK</h2>
+        <button type="button" class="bot-menu-btn" id="news-publish-shortcut">+ Пост</button>
+      </div>
+
+      <div class="filter-row" id="news-filters">
+        <button type="button" class="filter-chip active" data-cat="all">Все</button>
+        <button type="button" class="filter-chip" data-cat="Zirka">Zirka</button>
+        <button type="button" class="filter-chip" data-cat="Обновления">Обновления</button>
+        <button type="button" class="filter-chip" data-cat="Комьюнити">Комьюнити</button>
+      </div>
+
+      <div id="news-feed-list"></div>
+    </main>
+  </div>
+
+  <!-- Fixed Bottom Navigation (2 Tabs Only) -->
+  <nav id="bottom-nav" aria-label="Навигация">
+    <button type="button" class="nav-item active" data-tab="home">
+      <span style="font-size:18px;">🏠</span>
+      <span>Главная</span>
+    </button>
+    <button type="button" class="nav-item" data-tab="news">
+      <span style="font-size:18px;">📰</span>
+      <span>Новости</span>
+    </button>
+  </nav>
+
+  <!-- ARTICLE READER MODAL -->
+  <div id="article-modal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <div class="news-tag" id="art-modal-cat">Zirka</div>
+        <button type="button" class="close-btn" id="close-article-btn">✕</button>
+      </div>
+      <h3 style="font-size:19px; font-weight:900; margin-bottom:6px;" id="art-modal-title"></h3>
+      <div style="font-size:12px; color:var(--text-muted); margin-bottom:12px;" id="art-modal-date"></div>
+      <div style="font-size:14px; color:#e2e8f0; white-space:pre-line; line-height:1.6;" id="art-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- BOT MENU / ADMIN MODAL -->
+  <div id="bot-menu-modal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <div class="modal-title">🤖 Меню управления ботом</div>
+        <div style="display:flex; gap:6px;">
+          <button type="button" class="close-btn hidden" id="admin-logout-btn" title="Выйти">🚪</button>
+          <button type="button" class="close-btn" id="close-bot-menu-btn">✕</button>
+        </div>
+      </div>
+
+      <!-- Auth View -->
+      <div id="admin-auth-view">
+        <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">
+          Введите пароль администратора для доступа к управлению ботом, публикациям и рассылке.
+        </p>
+        <label class="field-label" for="admin-pass-input">Пароль доступа</label>
+        <div class="pass-wrap">
+          <input type="password" id="admin-pass-input" class="input-box" autocomplete="off" />
+          <button type="button" class="eye-btn" id="toggle-pass-eye">👁</button>
+        </div>
+        <div id="admin-auth-error" style="color:#f87171; font-size:12px; margin-bottom:10px; display:none;">
+          Неверный пароль администратора
+        </div>
+        <button type="button" class="primary-btn" id="admin-login-submit">Войти в панель</button>
+      </div>
+
+      <!-- Authenticated Admin Panel -->
+      <div id="admin-panel-view" class="hidden">
+        <div class="admin-tabs">
+          <button type="button" class="admin-tab-btn active" data-atab="control">⚙️ Бот</button>
+          <button type="button" class="admin-tab-btn" data-atab="broadcast">📢 Рассылка</button>
+          <button type="button" class="admin-tab-btn" data-atab="publish">📰 Новости</button>
+        </div>
+
+        <!-- SUBTAB 1: BOT CONTROL -->
+        <div id="asub-control">
+          <div class="status-banner">
+            <div>
+              <div style="font-weight:800; color:#34d399;" id="bot-runtime-status">● Бот активен (24/7)</div>
+              <div style="font-size:11px; color:var(--text-muted);" id="bot-users-stat">Пользователей в базе: 0</div>
+            </div>
+            <div style="font-size:11px; color:var(--cyan); font-weight:700;" id="server-conn-badge">Локальный режим</div>
+          </div>
+
+          <div class="bot-control-grid">
+            <button type="button" class="ctrl-tile" data-bot-cmd="toggle_bot">
+              <span class="emoji">⏯️</span>
+              <span>Старт / Пауза бота</span>
+            </button>
+            <button type="button" class="ctrl-tile" data-bot-cmd="sync_zirka">
+              <span class="emoji">🔄</span>
+              <span>Синхр. график Zirka</span>
+            </button>
+            <button type="button" class="ctrl-tile" data-bot-cmd="set_menu_btn">
+              <span class="emoji">📱</span>
+              <span>Обновить кнопку меню</span>
+            </button>
+            <button type="button" class="ctrl-tile" data-bot-cmd="reload_state">
+              <span class="emoji">📡</span>
+              <span>Обновить статистику</span>
+            </button>
+          </div>
+
+          <div style="background:rgba(5,8,20,0.65); border:1px solid rgba(255,255,255,0.08); border-radius:14px; padding:12px;">
+            <div style="font-size:12px; font-weight:800; margin-bottom:6px;">Быстрое обновление курса из @zirka_robot (⭐)</div>
+            <div style="display:flex; gap:8px;">
+              <input type="number" step="0.0001" id="manual-zirka-stars" class="input-box" style="margin-bottom:0;" placeholder="Напр. 0.3510" />
+              <button type="button" class="primary-btn gold-btn" style="width:auto; white-space:nowrap;" id="push-zirka-price-btn">Обновить</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUBTAB 2: BROADCAST TO ALL USERS -->
+        <div id="asub-broadcast" class="hidden">
+          <div style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">
+            Сообщение получат все пользователи, запустившие бота (<strong style="color:#fff;" id="bc-target-count">0</strong> чел.).
+          </div>
+
+          <label class="field-label">Текст рассылки (поддерживается HTML: &lt;b&gt;, &lt;i&gt;)</label>
+          <textarea id="bc-text" class="textarea-box" rows="4" placeholder="🔥 Новый памп $DUCK в Zirka! Заходи проверить актуальный график..."></textarea>
+
+          <label class="field-label">Ссылка на картинку (необязательно)</label>
+          <input type="url" id="bc-photo" class="input-box" placeholder="https://..." />
+
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <div>
+              <label class="field-label">Текст кнопки (опц.)</label>
+              <input type="text" id="bc-btn-text" class="input-box" placeholder="Открыть $DUCK 🚀" />
+            </div>
+            <div>
+              <label class="field-label">URL кнопки (опц.)</label>
+              <input type="url" id="bc-btn-url" class="input-box" placeholder="https://t.me/..." />
+            </div>
+          </div>
+
+          <div id="bc-progress-box" class="hidden" style="margin-bottom:10px; padding:10px; border-radius:12px; background:rgba(0,229,255,0.1); border:1px solid rgba(0,229,255,0.3); font-size:12px;">
+            <div id="bc-progress-text">Отправка рассылки...</div>
+          </div>
+
+          <button type="button" class="primary-btn gold-btn" id="send-broadcast-btn">🚀 Отправить рассылку всем</button>
+        </div>
+
+        <!-- SUBTAB 3: PUBLISH & MANAGE NEWS -->
+        <div id="asub-publish" class="hidden">
+          <label class="field-label">Категория</label>
+          <select id="pub-cat" class="select-box">
+            <option value="Zirka">Zirka</option>
+            <option value="Обновления">Обновления</option>
+            <option value="Комьюнити">Комьюнити</option>
+          </select>
+
+          <label class="field-label">Заголовок новости</label>
+          <input type="text" id="pub-title" class="input-box" placeholder="Листинг и рост объёмов $DUCK в Zirka" />
+
+          <label class="field-label">Краткий анонс</label>
+          <input type="text" id="pub-excerpt" class="input-box" placeholder="Краткое описание для карточки..." />
+
+          <label class="field-label">Полный текст новости</label>
+          <textarea id="pub-body" class="textarea-box" rows="4" placeholder="Подробный текст публикации..."></textarea>
+
+          <label style="display:flex; align-items:center; gap:8px; font-size:12px; margin-bottom:12px; cursor:pointer;">
+            <input type="checkbox" id="pub-pin" />
+            <span>📌 Закрепить новость вверху ленты</span>
+          </label>
+
+          <button type="button" class="primary-btn" id="publish-news-submit">📰 Опубликовать на сайт</button>
+
+          <div style="margin-top:16px; border-top:1px solid rgba(255,255,255,0.08); padding-top:12px;">
+            <div style="font-size:13px; font-weight:800; margin-bottom:8px;">Опубликованные новости</div>
+            <div id="admin-news-manage-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const ADMIN_PASS = "4Iter221";
+      const STARS_TO_USD = 0.013;
+
+      const memStore = {};
+      function safeGet(key, fallback) {
+        try {
+          const v = localStorage.getItem(key);
+          return v !== null ? v : fallback;
+        } catch (e) {
+          return Object.prototype.hasOwnProperty.call(memStore, key) ? memStore[key] : fallback;
+        }
+      }
+      function safeSet(key, val) {
+        memStore[key] = val;
+        try { localStorage.setItem(key, val); } catch (e) {}
+      }
+      function safeSessionGet(key) {
+        try { return sessionStorage.getItem(key); } catch (e) { return memStore["s_" + key] || null; }
+      }
+      function safeSessionSet(key, val) {
+        memStore["s_" + key] = val;
+        try { sessionStorage.setItem(key, val); } catch (e) {}
+      }
+      function safeSessionRemove(key) {
+        delete memStore["s_" + key];
+        try { sessionStorage.removeItem(key); } catch (e) {}
+      }
+
+      const defaultNews = [
+        {
+          id: "n1",
+          category: "Zirka",
+          title: "Торги $DUCK запущены в Zirka за Telegram Stars ⭐",
+          excerpt: "Покупайте и продавайте $DUCK напрямую в мини-приложении @zirka_robot с мгновенным исполнением.",
+          body: "Официальный пул ликвидности $DUCK теперь доступен в Zirka (@zirka_robot?startapp=ref_duck).\n\nГрафик в реальном времени автоматически синхронизируется с данными торгов, а все держатели получают доступ к закрытым анонсам сообщества.",
+          date: "Сегодня",
+          pinned: true
+        },
+        {
+          id: "n2",
+          category: "Обновления",
+          title: "Запущено официальное Mini App и панель управления ботом",
+          excerpt: "Следите за котировками $DUCK, читайте свежие новости и получайте моментальные уведомления.",
+          body: "Мы обновили экосистему $DUCK: теперь новости публикуются прямо из меню бота и мгновенно отображаются у всех пользователей приложения.",
+          date: "Вчера",
+          pinned: false
+        }
+      ];
+
+      const defaultHistory = [
+        { t: "10:00", p: 0.2980 },
+        { t: "11:00", p: 0.3055 },
+        { t: "12:00", p: 0.3120 },
+        { t: "13:00", p: 0.3090 },
+        { t: "14:00", p: 0.3215 },
+        { t: "15:00", p: 0.3280 },
+        { t: "16:00", p: 0.3345 },
+        { t: "17:00", p: 0.3310 },
+        { t: "18:00", p: 0.3395 },
+        { t: "Сейчас", p: 0.3420 }
+      ];
+
+      const state = {
+        activeTab: "home",
+        chartType: "line",
+        timeframe: "LIVE",
+        newsFilter: "all",
+        priceStars: 0.3420,
+        change24h: 12.40,
+        history: defaultHistory.slice(),
+        news: JSON.parse(safeGet("duck_news_v1", "null")) || defaultNews.slice(),
+        botActive: true,
+        usersCount: 0,
+        backendConnected: false,
+        lastSync: "Синхронизировано",
+        adminPassCache: safeSessionGet("duck_admin_pass") || ""
+      };
+
+      function showToast(msg) {
+        const el = document.getElementById("toast");
+        if (!el) return;
+        el.textContent = msg;
+        el.style.display = "block";
+        clearTimeout(el._timer);
+        el._timer = setTimeout(() => { el.style.display = "none"; }, 2600);
+      }
+
+      // Telegram WebApp Init
+      const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+      if (tg) {
+        try {
+          tg.ready();
+          tg.expand();
+          const user = tg.initDataUnsafe && tg.initDataUnsafe.user;
+          if (user && user.first_name) {
+            document.getElementById("user-greeting").textContent = "Привет, " + user.first_name;
+          }
+        } catch (e) {}
+      }
+
+      function haptic(type) {
+        try {
+          if (tg && tg.HapticFeedback) {
+            tg.HapticFeedback.impactOccurred(type || "light");
+          }
+        } catch (e) {}
+      }
+
+      // URL / StartParam Sync
+      function parseStartSync() {
+        try {
+          const params = new URLSearchParams(window.location.search);
+          const s = parseFloat(params.get("stars") || params.get("price"));
+          const ch = parseFloat(params.get("change"));
+          if (!isNaN(s) && s > 0) {
+            state.priceStars = s;
+            state.history.push({ t: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), p: s });
+          }
+          if (!isNaN(ch)) state.change24h = ch;
+        } catch (e) {}
+      }
+
+      // Sync with Built-in Python Bot Server (/api/state)
+      async function fetchBackendState() {
+        try {
+          const res = await fetch("/api/state", { cache: "no-store" });
+          if (!res.ok) return;
+          const data = await res.json();
+          state.backendConnected = true;
+          if (typeof data.price_stars === "number" && data.price_stars > 0) {
+            state.priceStars = data.price_stars;
+          }
+          if (typeof data.change_24h === "number") {
+            state.change24h = data.change_24h;
+          }
+          if (Array.isArray(data.history) && data.history.length >= 2) {
+            state.history = data.history;
+          }
+          if (Array.isArray(data.news) && data.news.length > 0) {
+            state.news = data.news;
+            safeSet("duck_news_v1", JSON.stringify(state.news));
+          }
+          if (typeof data.bot_active === "boolean") state.botActive = data.bot_active;
+          if (typeof data.users_count === "number") state.usersCount = data.users_count;
+          if (data.last_sync) state.lastSync = data.last_sync;
+
+          renderPriceUI();
+          drawChart();
+          renderNews();
+          updateAdminStatsUI();
+        } catch (e) {
+          state.backendConnected = false;
+        }
+      }
+
+      function renderPriceUI() {
+        const usd = state.priceStars * STARS_TO_USD;
+        document.getElementById("price-stars-display").textContent = state.priceStars.toFixed(4) + " ⭐";
+        document.getElementById("price-usd-display").textContent = "≈ $" + usd.toFixed(5) + " USD";
+
+        const chEl = document.getElementById("price-change-display");
+        const isUp = state.change24h >= 0;
+        chEl.textContent = (isUp ? "+" : "") + state.change24h.toFixed(2) + "%";
+        chEl.className = "change-pill " + (isUp ? "change-up" : "change-down");
+
+        const prices = state.history.map(x => x.p);
+        const hi = Math.max(...prices, state.priceStars);
+        const lo = Math.min(...prices, state.priceStars);
+        document.getElementById("meta-high").textContent = hi.toFixed(4) + " ⭐";
+        document.getElementById("meta-low").textContent = lo.toFixed(4) + " ⭐";
+        document.getElementById("last-sync-label").textContent = "Источник: @zirka_robot • " + state.lastSync;
+      }
+
+      // Interactive Canvas Chart
+      function drawChart(hoverIdx) {
+        const canvas = document.getElementById("duckChart");
+        if (!canvas) return;
+        const rect = canvas.parentElement.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = Math.max(260, rect.width) * dpr;
+        canvas.height = Math.max(180, rect.height) * dpr;
+        const ctx = canvas.getContext("2d");
+        ctx.scale(dpr, dpr);
+
+        const w = rect.width;
+        const h = rect.height;
+        ctx.clearRect(0, 0, w, h);
+
+        const pts = state.history;
+        if (!pts || pts.length < 2) return;
+
+        const padL = 14, padR = 54, padT = 18, padB = 24;
+        const plotW = w - padL - padR;
+        const plotH = h - padT - padB;
+
+        const vals = pts.map(d => d.p);
+        const minV = Math.min(...vals) * 0.985;
+        const maxV = Math.max(...vals) * 1.015;
+        const span = Math.max(0.0001, maxV - minV);
+
+        const toX = (i) => padL + (i / (pts.length - 1)) * plotW;
+        const toY = (v) => padT + plotH - ((v - minV) / span) * plotH;
+
+        // Horizontal grid
+        ctx.strokeStyle = "rgba(255,255,255,0.06)";
+        ctx.lineWidth = 1;
+        ctx.font = "10px sans-serif";
+        ctx.fillStyle = "#94a3b8";
+        for (let g = 0; g <= 3; g++) {
+          const y = padT + (g / 3) * plotH;
+          const val = maxV - (g / 3) * span;
+          ctx.beginPath();
+          ctx.moveTo(padL, y);
+          ctx.lineTo(w - padR, y);
+          ctx.stroke();
+          ctx.fillText(val.toFixed(4), w - padR + 5, y + 3);
+        }
+
+        if (state.chartType === "candles") {
+          const cw = Math.max(6, Math.min(18, (plotW / pts.length) * 0.55));
+          pts.forEach((pt, i) => {
+            const prev = i > 0 ? pts[i - 1].p : pt.p * 0.995;
+            const open = prev;
+            const close = pt.p;
+            const high = Math.max(open, close) * 1.004;
+            const low = Math.min(open, close) * 0.996;
+            const up = close >= open;
+            const x = toX(i);
+
+            ctx.strokeStyle = up ? "#10b981" : "#ef4444";
+            ctx.fillStyle = up ? "#10b981" : "#ef4444";
+            ctx.beginPath();
+            ctx.moveTo(x, toY(high));
+            ctx.lineTo(x, toY(low));
+            ctx.stroke();
+
+            const topY = toY(Math.max(open, close));
+            const botY = toY(Math.min(open, close));
+            ctx.fillRect(x - cw / 2, topY, cw, Math.max(3, botY - topY));
+          });
+        } else {
+          // Area Gradient
+          const grad = ctx.createLinearGradient(0, padT, 0, padT + plotH);
+          grad.addColorStop(0, "rgba(0, 229, 255, 0.32)");
+          grad.addColorStop(1, "rgba(0, 229, 255, 0.0)");
+
+          ctx.beginPath();
+          ctx.moveTo(toX(0), padT + plotH);
+          pts.forEach((pt, i) => ctx.lineTo(toX(i), toY(pt.p)));
+          ctx.lineTo(toX(pts.length - 1), padT + plotH);
+          ctx.closePath();
+          ctx.fillStyle = grad;
+          ctx.fill();
+
+          // Main Line
+          ctx.beginPath();
+          pts.forEach((pt, i) => {
+            if (i === 0) ctx.moveTo(toX(i), toY(pt.p));
+            else ctx.lineTo(toX(i), toY(pt.p));
+          });
+          ctx.strokeStyle = "#00e5ff";
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+        }
+
+        // Current price dashed line
+        const lastY = toY(pts[pts.length - 1].p);
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = "rgba(245, 183, 0, 0.65)";
+        ctx.beginPath();
+        ctx.moveTo(padL, lastY);
+        ctx.lineTo(w - padR, lastY);
+        ctx.stroke();
+        ctx.restore();
+
+        // Crosshair
+        if (typeof hoverIdx === "number" && pts[hoverIdx]) {
+          const hx = toX(hoverIdx);
+          const hy = toY(pts[hoverIdx].p);
+          ctx.strokeStyle = "rgba(255,255,255,0.35)";
+          ctx.beginPath();
+          ctx.moveTo(hx, padT);
+          ctx.lineTo(hx, padT + plotH);
+          ctx.stroke();
+
+          ctx.fillStyle = "#f5b700";
+          ctx.beginPath();
+          ctx.arc(hx, hy, 5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Navigation Switching
+      window.switchTab = function (tabName) {
+        state.activeTab = tabName;
+        haptic("light");
+
+        document.querySelectorAll(".tab-view").forEach(el => el.classList.remove("active"));
+        const target = document.getElementById("tab-" + tabName);
+        if (target) target.classList.add("active");
+
+        document.querySelectorAll("#bottom-nav .nav-item").forEach(btn => {
+          btn.classList.toggle("active", btn.getAttribute("data-tab") === tabName);
+        });
+
+        document.querySelectorAll(".modal-backdrop").forEach(m => m.classList.add("hidden"));
+        window.scrollTo({ top: 0, behavior: "smooth" });
+
+        if (tabName === "home") {
+          setTimeout(() => drawChart(), 40);
+        }
+      };
+
+      document.querySelectorAll("#bottom-nav .nav-item").forEach(btn => {
+        btn.addEventListener("click", () => switchTab(btn.getAttribute("data-tab")));
+      });
+
+      document.querySelectorAll("[data-switch-tab]").forEach(btn => {
+        btn.addEventListener("click", () => switchTab(btn.getAttribute("data-switch-tab")));
+      });
+
+      // Chart Controls
+      document.querySelectorAll("#chart-type-group .seg-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.chartType = btn.getAttribute("data-ctype");
+          document.querySelectorAll("#chart-type-group .seg-btn").forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+          drawChart();
+        });
+      });
+
+      document.querySelectorAll("#tf-group .seg-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.timeframe = btn.getAttribute("data-tf");
+          document.querySelectorAll("#tf-group .seg-btn").forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+          drawChart();
+        });
+      });
+
+      // Canvas Touch/Hover Tooltip
+      const chartCanvas = document.getElementById("duckChart");
+      const tooltipEl = document.getElementById("chart-tooltip");
+      function handleChartPointer(clientX) {
+        const rect = chartCanvas.getBoundingClientRect();
+        const relX = Math.max(0, Math.min(rect.width - 54, clientX - rect.left - 14));
+        const ratio = relX / Math.max(1, rect.width - 68);
+        const idx = Math.round(ratio * (state.history.length - 1));
+        const pt = state.history[idx];
+        if (pt) {
+          tooltipEl.style.display = "block";
+          tooltipEl.textContent = pt.t + " • " + pt.p.toFixed(4) + " ⭐ ($" + (pt.p * STARS_TO_USD).toFixed(5) + ")";
+          drawChart(idx);
+        }
+      }
+      chartCanvas.addEventListener("mousemove", (e) => handleChartPointer(e.clientX));
+      chartCanvas.addEventListener("touchmove", (e) => {
+        if (e.touches[0]) handleChartPointer(e.touches[0].clientX);
+      }, { passive: true });
+      chartCanvas.addEventListener("mouseleave", () => {
+        tooltipEl.style.display = "none";
+        drawChart();
+      });
+
+      // 3D Mascot Tilt
+      const mascotStage = document.getElementById("mascot-stage");
+      const mascotCoin = document.getElementById("mascot-coin");
+      mascotStage.addEventListener("mousemove", (e) => {
+        const r = mascotStage.getBoundingClientRect();
+        const dx = (e.clientX - r.left - r.width / 2) / (r.width / 2);
+        const dy = (e.clientY - r.top - r.height / 2) / (r.height / 2);
+        mascotCoin.style.transform = `rotateY(${dx * 18}deg) rotateX(${-dy * 18}deg)`;
+      });
+      mascotStage.addEventListener("mouseleave", () => {
+        mascotCoin.style.transform = "rotateY(0deg) rotateX(0deg)";
+      });
+
+      // News Rendering
+      function sortedNews() {
+        return state.news.slice().sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
+      }
+
+      function createNewsCardHTML(item) {
+        return `
+          <article class="news-card ${item.pinned ? "pinned" : ""}" data-article-id="${item.id}">
+            <div class="news-top">
+              <span class="news-tag ${item.pinned ? "pin" : ""}">${item.pinned ? "📌 " : ""}${item.category}</span>
+              <span class="news-date">${item.date}</span>
+            </div>
+            <h3 class="news-title">${item.title}</h3>
+            <p class="news-excerpt">${item.excerpt}</p>
+          </article>
+        `;
+      }
+
+      function renderNews() {
+        const all = sortedNews();
+        const previewEl = document.getElementById("home-news-preview");
+        previewEl.innerHTML = all.slice(0, 2).map(createNewsCardHTML).join("");
+
+        const filtered = state.newsFilter === "all"
+          ? all
+          : all.filter(n => n.category === state.newsFilter);
+        const feedEl = document.getElementById("news-feed-list");
+        feedEl.innerHTML = filtered.length
+          ? filtered.map(createNewsCardHTML).join("")
+          : `<div class="glass-card" style="text-align:center; color:var(--text-muted);">В этой категории пока нет новостей</div>`;
+
+        document.querySelectorAll("[data-article-id]").forEach(card => {
+          card.addEventListener("click", () => {
+            const art = state.news.find(n => n.id === card.getAttribute("data-article-id"));
+            if (!art) return;
+            document.getElementById("art-modal-cat").textContent = art.category;
+            document.getElementById("art-modal-title").textContent = art.title;
+            document.getElementById("art-modal-date").textContent = art.date;
+            document.getElementById("art-modal-body").textContent = art.body;
+            document.getElementById("article-modal").classList.remove("hidden");
+          });
+        });
+
+        renderAdminNewsManage();
+      }
+
+      document.querySelectorAll("#news-filters .filter-chip").forEach(chip => {
+        chip.addEventListener("click", () => {
+          state.newsFilter = chip.getAttribute("data-cat");
+          document.querySelectorAll("#news-filters .filter-chip").forEach(c => c.classList.remove("active"));
+          chip.classList.add("active");
+          renderNews();
+        });
+      });
+
+      document.getElementById("close-article-btn").addEventListener("click", () => {
+        document.getElementById("article-modal").classList.add("hidden");
+      });
+
+      // BOT MENU / ADMIN PANEL LOGIC
+      const botModal = document.getElementById("bot-menu-modal");
+      const authView = document.getElementById("admin-auth-view");
+      const panelView = document.getElementById("admin-panel-view");
+      const logoutBtn = document.getElementById("admin-logout-btn");
+
+      function openBotMenu(initialSubtab) {
+        haptic("medium");
+        botModal.classList.remove("hidden");
+        if (state.adminPassCache === ADMIN_PASS) {
+          authView.classList.add("hidden");
+          panelView.classList.remove("hidden");
+          logoutBtn.classList.remove("hidden");
+          updateAdminStatsUI();
+          if (initialSubtab) switchAdminSubtab(initialSubtab);
+        } else {
+          authView.classList.remove("hidden");
+          panelView.classList.add("hidden");
+          logoutBtn.classList.add("hidden");
+          document.getElementById("admin-pass-input").value = "";
+          document.getElementById("admin-auth-error").style.display = "none";
+        }
+      }
+
+      document.getElementById("open-bot-menu-btn").addEventListener("click", () => openBotMenu());
+      document.getElementById("news-publish-shortcut").addEventListener("click", () => openBotMenu("publish"));
+      document.getElementById("close-bot-menu-btn").addEventListener("click", () => botModal.classList.add("hidden"));
+
+      document.getElementById("toggle-pass-eye").addEventListener("click", () => {
+        const inp = document.getElementById("admin-pass-input");
+        inp.type = inp.type === "password" ? "text" : "password";
+      });
+
+      document.getElementById("admin-login-submit").addEventListener("click", () => {
+        const val = document.getElementById("admin-pass-input").value;
+        if (val === ADMIN_PASS) {
+          state.adminPassCache = val;
+          safeSessionSet("duck_admin_pass", val);
+          document.getElementById("admin-auth-error").style.display = "none";
+          openBotMenu();
+          showToast("✅ Вход выполнен");
+        } else {
+          document.getElementById("admin-auth-error").style.display = "block";
+          haptic("heavy");
+        }
+      });
+
+      logoutBtn.addEventListener("click", () => {
+        state.adminPassCache = "";
+        safeSessionRemove("duck_admin_pass");
+        botModal.classList.add("hidden");
+        showToast("Вы вышли из панели управления");
+      });
+
+      function switchAdminSubtab(name) {
+        document.querySelectorAll(".admin-tab-btn").forEach(b => {
+          b.classList.toggle("active", b.getAttribute("data-atab") === name);
+        });
+        ["control", "broadcast", "publish"].forEach(s => {
+          document.getElementById("asub-" + s).classList.toggle("hidden", s !== name);
+        });
+      }
+
+      document.querySelectorAll(".admin-tab-btn").forEach(btn => {
+        btn.addEventListener("click", () => switchAdminSubtab(btn.getAttribute("data-atab")));
+      });
+
+      function updateAdminStatsUI() {
+        document.getElementById("bot-runtime-status").textContent = state.botActive
+          ? "● Бот активен (24/7)"
+          : "⏸ Бот на паузе";
+        document.getElementById("bot-runtime-status").style.color = state.botActive ? "#34d399" : "#fbbf24";
+        document.getElementById("bot-users-stat").textContent = "Пользователей в базе: " + state.usersCount;
+        document.getElementById("bc-target-count").textContent = String(state.usersCount);
+        document.getElementById("server-conn-badge").textContent = state.backendConnected
+          ? "🟢 Сервер подключён"
+          : "🟡 Автономный режим";
+      }
+
+      // Bot Control Commands
+      document.querySelectorAll("[data-bot-cmd]").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          const cmd = btn.getAttribute("data-bot-cmd");
+          haptic("medium");
+          if (state.backendConnected) {
+            try {
+              const res = await fetch("/api/bot-control", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ password: state.adminPassCache, action: cmd })
+              });
+              const data = await res.json();
+              if (data.ok) {
+                showToast("✅ " + (data.message || "Команда выполнена"));
+                await fetchBackendState();
+                return;
+              }
+            } catch (e) {}
+          }
+          if (cmd === "toggle_bot") {
+            state.botActive = !state.botActive;
+            updateAdminStatsUI();
+            showToast(state.botActive ? "▶️ Бот запущен" : "⏸ Бот поставлен на паузу");
+          } else {
+            showToast("✅ Команда отправлена (" + cmd + ")");
+          }
+        });
+      });
+
+      // Manual Zirka Price Push
+      document.getElementById("push-zirka-price-btn").addEventListener("click", async () => {
+        const val = parseFloat(document.getElementById("manual-zirka-stars").value);
+        if (isNaN(val) || val <= 0) {
+          showToast("⚠️ Введите корректную цену в Stars");
+          return;
+        }
+        const nowStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        state.priceStars = val;
+        state.lastSync = nowStr;
+        state.history.push({ t: nowStr, p: val });
+        if (state.history.length > 40) state.history.shift();
+        renderPriceUI();
+        drawChart();
+
+        if (state.backendConnected) {
+          try {
+            await fetch("/api/bot-control", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ password: state.adminPassCache, action: "set_price", price_stars: val })
+            });
+          } catch (e) {}
+        }
+        showToast("✅ Курс обновлён: " + val.toFixed(4) + " ⭐");
+      });
+
+      // Broadcast to All Users
+      document.getElementById("send-broadcast-btn").addEventListener("click", async () => {
+        const text = document.getElementById("bc-text").value.trim();
+        const photo = document.getElementById("bc-photo").value.trim();
+        const btnText = document.getElementById("bc-btn-text").value.trim();
+        const btnUrl = document.getElementById("bc-btn-url").value.trim();
+
+        if (!text) {
+          showToast("⚠️ Введите текст рассылки");
+          return;
+        }
+
+        const progBox = document.getElementById("bc-progress-box");
+        const progText = document.getElementById("bc-progress-text");
+        progBox.classList.remove("hidden");
+        progText.textContent = "⏳ Запуск массовой рассылки через бота...";
+
+        if (!state.backendConnected) {
+          progText.textContent = "⚠️ Подключите Python-сервер бота (bot.py), чтобы отправлять реальные сообщения пользователям в Telegram.";
+          return;
+        }
+
+        try {
+          const res = await fetch("/api/broadcast", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              password: state.adminPassCache,
+              text,
+              photo,
+              btn_text: btnText,
+              btn_url: btnUrl
+            })
+          });
+          const data = await res.json();
+          if (data.ok) {
+            progText.textContent = `✅ Рассылка завершена! Доставлено: ${data.sent}, Ошибок/блок: ${data.failed}`;
+            showToast("🚀 Рассылка выполнена!");
+            document.getElementById("bc-text").value = "";
+          } else {
+            progText.textContent = "❌ Ошибка: " + (data.error || "Не удалось выполнить рассылку");
+          }
+        } catch (e) {
+          progText.textContent = "❌ Ошибка соединения с сервером бота";
+        }
+      });
+
+      // Publish News
+      document.getElementById("publish-news-submit").addEventListener("click", async () => {
+        const category = document.getElementById("pub-cat").value;
+        const title = document.getElementById("pub-title").value.trim();
+        const excerpt = document.getElementById("pub-excerpt").value.trim();
+        const body = document.getElementById("pub-body").value.trim();
+        const pinned = document.getElementById("pub-pin").checked;
+
+        if (!title || !body) {
+          showToast("⚠️ Заполните заголовок и текст новости");
+          return;
+        }
+
+        const item = {
+          id: "n_" + Date.now(),
+          category,
+          title,
+          excerpt: excerpt || body.slice(0, 110) + "...",
+          body,
+          date: new Date().toLocaleDateString("ru-RU", { day: "2-digit", month: "short" }),
+          pinned
+        };
+
+        state.news.unshift(item);
+        safeSet("duck_news_v1", JSON.stringify(state.news));
+        renderNews();
+
+        if (state.backendConnected) {
+          try {
+            await fetch("/api/news", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ password: state.adminPassCache, action: "create", item })
+            });
+          } catch (e) {}
+        }
+
+        document.getElementById("pub-title").value = "";
+        document.getElementById("pub-excerpt").value = "";
+        document.getElementById("pub-body").value = "";
+        document.getElementById("pub-pin").checked = false;
+        showToast("📰 Новость опубликована!");
+      });
+
+      function renderAdminNewsManage() {
+        const wrap = document.getElementById("admin-news-manage-list");
+        if (!wrap) return;
+        wrap.innerHTML = state.news.map(n => `
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; border-radius:10px; background:rgba(5,8,20,0.65); margin-bottom:6px; font-size:12px;">
+            <div style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${n.pinned ? "📌 " : ""}${n.title}</div>
+            <button type="button" class="close-btn" data-del-news="${n.id}" style="width:28px; height:28px; font-size:12px;">🗑</button>
+          </div>
+        `).join("");
+
+        wrap.querySelectorAll("[data-del-news]").forEach(btn => {
+          btn.addEventListener("click", async () => {
+            const id = btn.getAttribute("data-del-news");
+            state.news = state.news.filter(x => x.id !== id);
+            safeSet("duck_news_v1", JSON.stringify(state.news));
+            renderNews();
+            if (state.backendConnected) {
+              try {
+                await fetch("/api/news", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ password: state.adminPassCache, action: "delete", id })
+                });
+              } catch (e) {}
+            }
+            showToast("🗑 Новость удалена");
+          });
+        });
+      }
+
+      // Initialize
+      parseStartSync();
+      renderPriceUI();
+      renderNews();
+      drawChart();
+      fetchBackendState();
+      setInterval(fetchBackendState, 15000);
+      window.addEventListener("resize", () => drawChart());
+    })();
+  </script>
+</body>
+</html>
