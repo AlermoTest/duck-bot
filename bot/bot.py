@@ -505,4 +505,348 @@ async def cmd_start(message: Message):
 async def cmd_sync(message: Message):
     if not is_admin(message.from_user.id):
         return
-    wait_msg = await message.answer("🔄 Открываю WebApp @zirka_robot и с
+    wait_msg = await message.answer("🔄 Открываю WebApp @zirka_robot и считываю курс $DUCK...")
+    ok, msg = await sync_from_zirka_direct()
+    await wait_msg.edit_text(("✅ " if ok else "ℹ️ ") + msg)
+
+
+@router.message(Command("setprice"))
+async def cmd_setprice(message: Message):
+    if not is_admin(message.from_user.id):
+        return
+    parts = (message.text or "").split()
+    if len(parts) < 2:
+        await message.answer("Использование: <code>/setprice 0.3510</code>")
+        return
+    try:
+        val = float(parts[1].replace(",", "."))
+        update_price_point(val, "Zirka Sync")
+        await message.answer(f"✅ Курс $DUCK обновлён на графике: <b>{val:.4f} ⭐</b>")
+    except ValueError:
+        await message.answer("❌ Укажите число, например: <code>/setprice 0.3510</code>")
+
+
+@router.message(Command("admin"))
+async def cmd_admin(message: Message, state: FSMContext):
+    register_user(message.from_user.id)
+    if is_admin(message.from_user.id):
+        await state.clear()
+        await message.answer("🤖 <b>Панель управления ботом $DUCK</b>", reply_markup=admin_menu_keyboard())
+        return
+    await state.set_state(AdminStates.waiting_password)
+    await message.answer("🔐 Введите пароль администратора:")
+
+
+@router.message(AdminStates.waiting_password)
+async def process_admin_password(message: Message, state: FSMContext):
+    if (message.text or "").strip() == ADMIN_PASSWORD:
+        if message.from_user.id not in APP_STATE["authorized_admins"]:
+            APP_STATE["authorized_admins"].append(message.from_user.id)
+            save_state(APP_STATE)
+        await state.clear()
+        try:
+            await message.delete()
+        except Exception:
+            pass
+        await message.answer("✅ Доступ разрешён.\n\n🤖 <b>Панель управления ботом $DUCK</b>", reply_markup=admin_menu_keyboard())
+    else:
+        await message.answer("❌ Неверный пароль. Попробуйте снова или отправьте /start.")
+
+
+@router.callback_query(F.data == "adm_toggle_bot")
+async def cb_toggle_bot(call: CallbackQuery):
+    if not is_admin(call.from_user.id):
+        await call.answer("Нет доступа", show_alert=True)
+        return
+    APP_STATE["bot_active"] = not APP_STATE.get("bot_active", True)
+    save_state(APP_STATE)
+    status = "активен ▶️" if APP_STATE["bot_active"] else "на паузе ⏸"
+    await call.answer(f"Бот теперь {status}")
+    await call.message.edit_reply_markup(reply_markup=admin_menu_keyboard())
+
+
+@router.callback_query(F.data == "adm_sync_zirka")
+async def cb_sync_zirka(call: CallbackQuery):
+    if not is_admin(call.from_user.id):
+        await call.answer("Нет доступа", show_alert=True)
+        return
+    await call.answer("Синхронизация с Mini App @zirka_robot...")
+    ok, msg = await sync_from_zirka_direct()
+    await call.message.answer(("✅ " if ok else "ℹ️ ") + msg)
+
+
+@router.callback_query(F.data == "adm_stats")
+async def cb_stats(call: CallbackQuery):
+    if not is_admin(call.from_user.id):
+        await call.answer("Нет доступа", show_alert=True)
+        return
+    await call.answer()
+    text = (
+        f"📊 <b>Статистика $DUCK Bot</b>\n\n"
+        f"• Статус: <b>{'Активен 24/7' if APP_STATE.get('bot_active') else 'На паузе'}</b>\n"
+        f"• Пользователей в базе: <b>{len(APP_STATE.get('users', []))}</b>\n"
+        f"• Опубликовано новостей: <b>{len(APP_STATE.get('news', []))}</b>\n"
+        f"• Текущий курс: <b>{APP_STATE.get('price_stars', 0):.4f} ⭐</b>\n"
+        f"• Последняя синхронизация: <b>{APP_STATE.get('last_sync')}</b>"
+    )
+    await call.message.answer(text)
+
+
+@router.callback_query(F.data == "adm_set_menu")
+async def cb_set_menu(call: CallbackQuery, bot: Bot):
+    if not is_admin(call.from_user.id):
+        await call.answer("Нет доступа", show_alert=True)
+        return
+    if not WEBAPP_URL:
+        await call.answer("WEBAPP_URL не задан в настройках", show_alert=True)
+        return
+    await bot.set_chat_menu_button(
+        menu_button=MenuButtonWebApp(text="$DUCK App", web_app=WebAppInfo(url=WEBAPP_URL))
+    )
+    await call.answer("✅ Кнопка меню Telegram обновлена!", show_alert=True)
+
+
+# --- BROADCAST WIZARD IN BOT ---
+@router.callback_query(F.data == "adm_broadcast")
+async def cb_start_broadcast(call: CallbackQuery, state: FSMContext):
+    if not is_admin(call.from_user.id):
+        await call.answer("Нет доступа", show_alert=True)
+        return
+    await call.answer()
+    await state.set_state(AdminStates.broadcast_text)
+    await call.message.answer(
+        f"📢 <b>Рассылка по всем пользователям ({len(APP_STATE.get('users', []))} чел.)</b>\n\n"
+        f"Отправьте текст сообщения (можно с HTML-разметкой <code>&lt;b&gt;</code>, <code>&lt;i&gt;</code>):"
+    )
+
+
+@router.message(AdminStates.broadcast_text)
+async def bc_step_text(message: Message, state: FSMContext):
+    await state.update_data(bc_text=message.html_text or message.text or "")
+    await state.set_state(AdminStates.broadcast_photo)
+    await message.answer("🖼 Отправьте картинку для рассылки или напишите <code>-</code> чтобы пропустить:")
+
+
+@router.message(AdminStates.broadcast_photo)
+async def bc_step_photo(message: Message, state: FSMContext):
+    photo_id = ""
+    if message.photo:
+        photo_id = message.photo[-1].file_id
+    elif (message.text or "").strip() != "-":
+        photo_id = (message.text or "").strip()
+    await state.update_data(bc_photo=photo_id)
+    await state.set_state(AdminStates.broadcast_button)
+    await message.answer(
+        "🔗 Отправьте кнопку в формате <code>Текст кнопки | https://ссылка</code> или напишите <code>-</code> чтобы отправить без кнопки:"
+    )
+
+
+@router.message(AdminStates.broadcast_button)
+async def bc_step_finish(message: Message, state: FSMContext, bot: Bot):
+    raw = (message.text or "").strip()
+    btn_text, btn_url = "", ""
+    if "|" in raw:
+        parts = [p.strip() for p in raw.split("|", 1)]
+        if len(parts) == 2 and parts[1].startswith("http"):
+            btn_text, btn_url = parts[0], parts[1]
+
+    data = await state.get_data()
+    await state.clear()
+
+    status_msg = await message.answer("⏳ Запускаю рассылку по всем пользователям...")
+    sent, failed = await execute_broadcast(
+        bot=bot,
+        text=data.get("bc_text", ""),
+        photo=data.get("bc_photo", ""),
+        btn_text=btn_text,
+        btn_url=btn_url,
+    )
+    await status_msg.edit_text(
+        f"✅ <b>Рассылка завершена!</b>\n\n"
+        f"📨 Доставлено: <b>{sent}</b>\n"
+        f"🚫 Не доставлено / блок: <b>{failed}</b>",
+        reply_markup=admin_menu_keyboard(),
+    )
+
+
+# --- NEWS PUBLISH WIZARD IN BOT ---
+@router.callback_query(F.data == "adm_post_news")
+async def cb_post_news(call: CallbackQuery, state: FSMContext):
+    if not is_admin(call.from_user.id):
+        await call.answer("Нет доступа", show_alert=True)
+        return
+    await call.answer()
+    await state.set_state(AdminStates.news_category)
+    kb = InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="Zirka", callback_data="ncat_Zirka"),
+                InlineKeyboardButton(text="Обновления", callback_data="ncat_Обновления"),
+                InlineKeyboardButton(text="Комьюнити", callback_data="ncat_Комьюнити"),
+            ]
+        ]
+    )
+    await call.message.answer("📰 Выберите категорию новости для сайта:", reply_markup=kb)
+
+
+@router.callback_query(AdminStates.news_category, F.data.startswith("ncat_"))
+async def news_step_cat(call: CallbackQuery, state: FSMContext):
+    cat = call.data.replace("ncat_", "")
+    await state.update_data(news_cat=cat)
+    await state.set_state(AdminStates.news_title)
+    await call.answer()
+    await call.message.answer(f"Категория: <b>{cat}</b>\n\nВведите заголовок новости:")
+
+
+@router.message(AdminStates.news_title)
+async def news_step_title(message: Message, state: FSMContext):
+    await state.update_data(news_title=(message.text or "").strip())
+    await state.set_state(AdminStates.news_body)
+    await message.answer("Введите полный текст новости:")
+
+
+@router.message(AdminStates.news_body)
+async def news_step_body(message: Message, state: FSMContext):
+    body = (message.text or "").strip()
+    data = await state.get_data()
+    await state.clear()
+
+    item = {
+        "id": f"n_{int(datetime.now().timestamp())}",
+        "category": data.get("news_cat", "Обновления"),
+        "title": data.get("news_title", "Новость $DUCK"),
+        "excerpt": body[:110] + ("..." if len(body) > 110 else ""),
+        "body": body,
+        "date": datetime.now().strftime("%d.%m.%Y"),
+        "pinned": False,
+    }
+    APP_STATE["news"].insert(0, item)
+    save_state(APP_STATE)
+
+    await message.answer(
+        f"✅ <b>Новость опубликована на сайте Mini App!</b>\n\n"
+        f"📌 <b>{item['title']}</b>",
+        reply_markup=admin_menu_keyboard(),
+    )
+
+
+# ==========================================
+# BUILT-IN AIOHTTP WEB SERVER (MINI APP + API)
+# ==========================================
+def build_web_app(bot: Bot) -> web.Application:
+    app = web.Application()
+
+    async def handle_index(request: web.Request):
+        if MINIAPP_PATH.exists():
+            return web.FileResponse(MINIAPP_PATH)
+        return web.Response(text="Mini App index.html not found", status=404)
+
+    async def handle_health(request: web.Request):
+        return web.json_response({"ok": True, "status": "running", "bot_active": APP_STATE.get("bot_active", True)})
+
+    async def handle_get_state(request: web.Request):
+        return web.json_response({
+            "bot_active": APP_STATE.get("bot_active", True),
+            "price_stars": APP_STATE.get("price_stars", 0.3420),
+            "change_24h": APP_STATE.get("change_24h", 0.0),
+            "last_sync": APP_STATE.get("last_sync", ""),
+            "users_count": len(APP_STATE.get("users", [])),
+            "history": APP_STATE.get("history", []),
+            "news": APP_STATE.get("news", []),
+        })
+
+    async def handle_news(request: web.Request):
+        payload = await request.json()
+        if payload.get("password") != ADMIN_PASSWORD:
+            return web.json_response({"ok": False, "error": "Unauthorized"}, status=401)
+        action = payload.get("action")
+        if action == "create" and isinstance(payload.get("item"), dict):
+            APP_STATE["news"].insert(0, payload["item"])
+            save_state(APP_STATE)
+            return web.json_response({"ok": True})
+        if action == "delete":
+            nid = payload.get("id")
+            APP_STATE["news"] = [n for n in APP_STATE["news"] if n.get("id") != nid]
+            save_state(APP_STATE)
+            return web.json_response({"ok": True})
+        return web.json_response({"ok": False, "error": "Unknown action"}, status=400)
+
+    async def handle_bot_control(request: web.Request):
+        payload = await request.json()
+        if payload.get("password") != ADMIN_PASSWORD:
+            return web.json_response({"ok": False, "error": "Unauthorized"}, status=401)
+        action = payload.get("action")
+        if action == "toggle_bot":
+            APP_STATE["bot_active"] = not APP_STATE.get("bot_active", True)
+            save_state(APP_STATE)
+            return web.json_response({"ok": True, "message": "Статус бота изменён"})
+        if action == "set_price":
+            val = float(payload.get("price_stars", 0))
+            if val > 0:
+                update_price_point(val, "Zirka Admin")
+                return web.json_response({"ok": True, "message": "Курс обновлён"})
+        if action == "sync_zirka":
+            ok, msg = await sync_from_zirka_direct()
+            return web.json_response({"ok": True, "message": msg})
+        if action == "set_menu_btn" and WEBAPP_URL:
+            await bot.set_chat_menu_button(
+                menu_button=MenuButtonWebApp(text="$DUCK App", web_app=WebAppInfo(url=WEBAPP_URL))
+            )
+            return web.json_response({"ok": True, "message": "Кнопка меню обновлена"})
+        return web.json_response({"ok": True, "message": "Данные обновлены"})
+
+    async def handle_broadcast(request: web.Request):
+        payload = await request.json()
+        if payload.get("password") != ADMIN_PASSWORD:
+            return web.json_response({"ok": False, "error": "Unauthorized"}, status=401)
+        text = (payload.get("text") or "").strip()
+        if not text:
+            return web.json_response({"ok": False, "error": "Пустой текст"}, status=400)
+        sent, failed = await execute_broadcast(
+            bot=bot,
+            text=text,
+            photo=(payload.get("photo") or "").strip(),
+            btn_text=(payload.get("btn_text") or "").strip(),
+            btn_url=(payload.get("btn_url") or "").strip(),
+        )
+        return web.json_response({"ok": True, "sent": sent, "failed": failed})
+
+    app.router.add_get("/", handle_index)
+    app.router.add_get("/health", handle_health)
+    app.router.add_get("/api/state", handle_get_state)
+    app.router.add_post("/api/news", handle_news)
+    app.router.add_post("/api/bot-control", handle_bot_control)
+    app.router.add_post("/api/broadcast", handle_broadcast)
+    return app
+
+
+async def main():
+    if not BOT_TOKEN:
+        raise RuntimeError("Укажите BOT_TOKEN в переменных окружения!")
+
+    bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+    dp = Dispatcher()
+    dp.include_router(router)
+
+    if WEBAPP_URL:
+        try:
+            await bot.set_chat_menu_button(
+                menu_button=MenuButtonWebApp(text="$DUCK App", web_app=WebAppInfo(url=WEBAPP_URL))
+            )
+        except Exception as e:
+            logger.warning("Could not set menu button automatically: %s", e)
+
+    web_app = build_web_app(bot)
+    runner = web.AppRunner(web_app)
+    await runner.setup()
+    site = web.TCPSite(runner, "0.0.0.0", PORT)
+    await site.start()
+    logger.info("Web server & Mini App started on http://0.0.0.0:%s", PORT)
+
+    asyncio.create_task(background_zirka_worker())
+    await bot.delete_webhook(drop_pending_updates=True)
+    await dp.start_polling(bot)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
