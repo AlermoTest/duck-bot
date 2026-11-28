@@ -227,15 +227,8 @@ async def sync_from_zirka_direct() -> tuple[bool, str]:
         return False, "Telethon не настроен (укажите TG_API_ID, TG_API_HASH, TG_SESSION_STRING в Render)"
 
     try:
-        from telethon import TelegramClient
+        from telethon import TelegramClient, functions, types
         from telethon.sessions import StringSession
-        from telethon.tl.functions.messages import RequestAppWebViewRequest, RequestWebViewRequest
-        from telethon.tl.functions.users import GetFullUserRequest
-        from telethon.tl.types import (
-            InputBotAppShortName,
-            KeyboardButtonSimpleWebView,
-            KeyboardButtonWebView,
-        )
 
         clean_session = "".join(TG_SESSION_STRING.split())
         webview_url = ""
@@ -247,7 +240,7 @@ async def sync_from_zirka_direct() -> tuple[bool, str]:
             # 1. Discover WebApp URL from bot info or recent inline buttons
             discovered_url = ""
             try:
-                full = await client(GetFullUserRequest(input_user))
+                full = await client(functions.users.GetFullUserRequest(input_user))
                 bot_info = getattr(full.full_user, "bot_info", None)
                 menu_btn = getattr(bot_info, "menu_button", None)
                 if menu_btn and getattr(menu_btn, "url", ""):
@@ -261,20 +254,21 @@ async def sync_from_zirka_direct() -> tuple[bool, str]:
                     if m.reply_markup and getattr(m.reply_markup, "rows", None):
                         for row in m.reply_markup.rows:
                             for btn in row.buttons:
-                                if isinstance(btn, (KeyboardButtonWebView, KeyboardButtonSimpleWebView)):
-                                    if getattr(btn, "url", ""):
-                                        discovered_url = btn.url
-                                        break
+                                btn_cls = type(btn).__name__
+                                btn_url = getattr(btn, "url", "")
+                                if btn_url and ("WebView" in btn_cls or btn_url.startswith("http")):
+                                    discovered_url = btn_url
+                                    break
                             if discovered_url:
                                 break
                     if discovered_url:
                         break
 
             # 2. Request authenticated WebView session URL with tgWebAppData
-            if discovered_url:
+            if discovered_url and hasattr(functions.messages, "RequestWebViewRequest"):
                 try:
                     res = await client(
-                        RequestWebViewRequest(
+                        functions.messages.RequestWebViewRequest(
                             peer=entity,
                             bot=input_user,
                             platform="android",
@@ -286,13 +280,17 @@ async def sync_from_zirka_direct() -> tuple[bool, str]:
                 except Exception as e:
                     logger.info("RequestWebViewRequest failed: %s", e)
 
-            if not webview_url:
+            if (
+                not webview_url
+                and hasattr(functions.messages, "RequestAppWebViewRequest")
+                and hasattr(types, "InputBotAppShortName")
+            ):
                 for short_name in ("app", "zirka", "main", "trade", "web", "miniapp"):
                     try:
                         res = await client(
-                            RequestAppWebViewRequest(
+                            functions.messages.RequestAppWebViewRequest(
                                 peer=entity,
-                                app=InputBotAppShortName(bot_id=input_user, short_name=short_name),
+                                app=types.InputBotAppShortName(bot_id=input_user, short_name=short_name),
                                 start_param=ZIRKA_REF,
                                 platform="android",
                             )
@@ -302,6 +300,9 @@ async def sync_from_zirka_direct() -> tuple[bool, str]:
                             break
                     except Exception:
                         continue
+
+            if not webview_url and discovered_url:
+                webview_url = discovered_url
 
         if not webview_url:
             return False, f"Не удалось открыть WebView @{ZIRKA_BOT_USERNAME} (проверьте ZIRKA_BOT_USERNAME)"
@@ -341,6 +342,22 @@ async def sync_from_zirka_direct() -> tuple[bool, str]:
             try:
                 async with http.get(base_page_url) as resp:
                     html = await resp.text(errors="ignore")
+
+                    # Check embedded JSON script tags (__NEXT_DATA__, etc.)
+                    for json_blob in re.findall(
+                        r'<script[^>]+type=["\']application/json["\'][^>]*>(.*?)</script>',
+                        html,
+                        re.IGNORECASE | re.DOTALL,
+                    ):
+                        try:
+                            parsed_blob = json.loads(json_blob)
+                            price, hist = _extract_duck_from_json(parsed_blob)
+                            if price is not None and price > 0:
+                                update_price_point(price, "Zirka WebApp", hist)
+                                return True, f"Курс $DUCK обновлён из Zirka: {price:.4f} ⭐"
+                        except Exception:
+                            pass
+
                     inline_match = re.search(
                         r"(?:duck|ref_duck)[^\{\}]{0,220}?(?:price|rate|stars)[\"']?\s*[:=]\s*[\"']?([0-9]+(?:\.[0-9]+)?)",
                         html,
@@ -354,7 +371,7 @@ async def sync_from_zirka_direct() -> tuple[bool, str]:
 
                     # Discover JS bundle URLs and extract API endpoints
                     script_srcs = re.findall(r'<script[^>]+src=["\']([^"\']+)["\']', html, re.IGNORECASE)
-                    for src in script_srcs[:4]:
+                    for src in script_srcs[:5]:
                         js_url = urllib.parse.urljoin(base_page_url, src)
                         try:
                             async with http.get(js_url) as js_resp:
